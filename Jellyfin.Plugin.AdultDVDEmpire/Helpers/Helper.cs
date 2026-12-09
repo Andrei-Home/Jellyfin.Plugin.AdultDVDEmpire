@@ -64,7 +64,8 @@ namespace AdultDVDEmpire.Helpers
                 return title;
             }
 
-            string clearName = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(title);
+            string clearName = System.Net.WebUtility.HtmlDecode(title);
+            clearName = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(clearName);
 
             clearName = clearName.Replace(".com", string.Empty, StringComparison.OrdinalIgnoreCase);
 
@@ -73,6 +74,8 @@ namespace AdultDVDEmpire.Helpers
                 var sitePattern = Regex.Escape(siteName);
                 clearName = Regex.Replace(clearName, @"\b" + sitePattern + @"\b", string.Empty, RegexOptions.IgnoreCase);
             }
+
+            clearName = Regex.Replace(clearName, @"\bAdult\s+DVD\s+Empire\b|\bAdult\s+Empire\b|\bAdultEmpire\b", string.Empty, RegexOptions.IgnoreCase);
 
             clearName = Regex.Replace(clearName, @"[^a-zA-Z0-9 ']", " ");
 
@@ -160,7 +163,8 @@ namespace AdultDVDEmpire.Helpers
             var result = new List<RemoteSearchResult>();
 
             var sceneData = await provider.Update(siteNum, sceneID, cancellationToken).ConfigureAwait(false);
-            if (!string.IsNullOrEmpty(sceneData.Item.Name))
+            if (!string.IsNullOrEmpty(sceneData.Item.Name)
+                && !string.Equals(sceneData.Item.Name, "Unknown Title", StringComparison.OrdinalIgnoreCase))
             {
                 sceneData.Item.ProviderIds[Plugin.Instance.Name] = string.Join("#", sceneID);
                 var posters = (await provider.GetImages(siteNum, sceneID, sceneData.Item, cancellationToken).ConfigureAwait(false)).Where(o => o.Type == ImageType.Primary);
@@ -170,14 +174,17 @@ namespace AdultDVDEmpire.Helpers
                     ProviderIds = sceneData.Item.ProviderIds,
                     Name = sceneData.Item.Name,
                     PremiereDate = sceneData.Item.PremiereDate,
+                    ProductionYear = sceneData.Item.PremiereDate?.Year,
                 };
 
                 if (searchDate.HasValue && !res.PremiereDate.HasValue)
                 {
                     res.PremiereDate = searchDate.Value;
+                    res.ProductionYear = searchDate.Value.Year;
                 }
 
-                if (!string.IsNullOrEmpty(sceneData.Item.OriginalTitle))
+                if (!string.IsNullOrEmpty(sceneData.Item.OriginalTitle)
+                    && !sceneData.Item.Name.StartsWith(sceneData.Item.OriginalTitle, StringComparison.OrdinalIgnoreCase))
                 {
                     res.Name = $"{sceneData.Item.OriginalTitle} {sceneData.Item.Name}";
                 }

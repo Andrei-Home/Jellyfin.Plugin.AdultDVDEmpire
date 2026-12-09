@@ -10,13 +10,20 @@
         "versions": [
             {
                 "checksum": "e0c4290082855002f02b957024a90200",
+                "changelog": "Improved search result title formatting and higher resolution poster selection",
+                "targetAbi": "12",
+                "sourceUrl": "https://github.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/archive/refs/tags/Jellyfin.Plugin.AdultDVDEmpire.zip",
+                "timestamp": "2026-10-31 00:00:00",
+                "version": "1.0.2"
+            },
+            {
+                "checksum": "e0c4290082855002f02b957024a90200",
                 "changelog": "Added Latest Jellyfin Support (12)",
                 "targetAbi": "12",
                 "sourceUrl": "https://github.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/archive/refs/tags/Jellyfin.Plugin.AdultDVDEmpire.zip",
                 "timestamp": "2022-06-21 21:24:12",
                 "version": "1.0.1"
             }
-   
         ]
     }
 ]

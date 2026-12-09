@@ -10,8 +10,6 @@ namespace AdultDVDEmpire.Helpers.Utils
 {
     internal static class Database
     {
-        private static readonly string DatabasePath = Path.Combine(Plugin.Instance.DataFolderPath, "data");
-
         public static SiteListStructure SiteList { get; set; } = new SiteListStructure
         {
             Sites = new Dictionary<int, Dictionary<int, string[]>>(),
@@ -22,6 +20,8 @@ namespace AdultDVDEmpire.Helpers.Utils
         public static ActorsStructure Actors { get; set; }
 
         public static GenresStructure Genres { get; set; }
+
+        private static string DatabasePath => Path.Combine(Plugin.Instance?.DataFolderPath ?? string.Empty, "data");
 
         public static async Task<bool> Download(string url, string fileName, CancellationToken cancellationToken)
         {

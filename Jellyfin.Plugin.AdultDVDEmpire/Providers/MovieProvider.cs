@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
 using AdultDVDEmpire.Helpers;
 using AdultDVDEmpire.Helpers.Utils;
+using AdultDVDEmpire.Sites;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Providers;
@@ -36,60 +38,48 @@ namespace AdultDVDEmpire.Providers
 
             Database.LoadAll();
 
-            if (searchInfo == null || string.IsNullOrEmpty(searchInfo.Name))
+            if (searchInfo == null)
             {
                 return result;
             }
-
-            Logger.Info($"searchInfo.Name: {searchInfo.Name}");
 
             (int[] siteNum, string siteName) site = (new int[2] { 45, 0 }, "AdultDVDEmpire");
-            var title = Helper.ReplaceAbbrieviation(searchInfo.Name);
+            var defaultSiteName = Plugin.Instance?.Configuration?.DefaultSiteName ?? site.siteName;
+            var parsedQuery = MovieSearchMatcher.ParseQuery(searchInfo, this.Name, defaultSiteName);
 
-            string searchTitle = Helper.GetClearTitle(title, site.siteName),
-                   searchDate = string.Empty;
-            DateTime? searchDateObj;
-            var titleAfterDate = Helper.GetDateFromTitle(searchTitle);
-
-            searchTitle = titleAfterDate.searchTitle;
-            searchDateObj = titleAfterDate.searchDateObj;
-            if (searchDateObj.HasValue)
-            {
-                searchDate = searchDateObj.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            }
-            else
-            {
-                if (searchInfo.PremiereDate.HasValue)
-                {
-#if __EMBY__
-                    searchDateObj = searchInfo.PremiereDate.Value.DateTime;
-#else
-                    searchDateObj = searchInfo.PremiereDate.Value;
-#endif
-                    searchDate = searchInfo.PremiereDate.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                }
-            }
-
-            if (string.IsNullOrEmpty(searchTitle))
+            if (string.IsNullOrWhiteSpace(parsedQuery.CleanTitle)
+                && string.IsNullOrWhiteSpace(parsedQuery.DirectScenePath)
+                && string.IsNullOrWhiteSpace(parsedQuery.ExplicitSceneId))
             {
                 return result;
             }
 
+            var searchDate = parsedQuery.SearchDate.HasValue
+                ? parsedQuery.SearchDate.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                : string.Empty;
+
+            Logger.Info($"searchInfo.Name: {searchInfo.Name} (Year: {searchInfo.Year?.ToString(CultureInfo.InvariantCulture) ?? "none"}, Path: {searchInfo.Path ?? "none"})");
             Logger.Info($"site: {site.siteNum[0]}:{site.siteNum[1]} ({site.siteName})");
-            Logger.Info($"searchTitle: {searchTitle}");
-            Logger.Info($"searchDate: {searchDate}");
+            Logger.Info($"parsedQuery.CleanTitle: '{parsedQuery.CleanTitle}', Year: {parsedQuery.SearchYear?.ToString(CultureInfo.InvariantCulture) ?? "none"}, Date: {searchDate}, DirectPath: '{parsedQuery.DirectScenePath}', SceneId: '{parsedQuery.ExplicitSceneId}'");
 
             var provider = Helper.GetProviderBySiteID(site.siteNum[0]);
             if (provider != null)
             {
-                var searchUrl = Helper.GetSearchSearchURL(site.siteNum) + Uri.EscapeDataString(searchTitle);
-                Logger.Info($"Movie Search URL: {searchUrl}");
                 Logger.Info($"provider: {provider}");
 
                 try
                 {
-                    result = await provider.Search(site.siteNum, searchTitle, searchDateObj, cancellationToken).ConfigureAwait(false);
-                    Logger.Info($"Provider '{provider}' returned {result?.Count() ?? 0} search results.");
+                    if (provider is NetworkAdultEmpire adultEmpireProvider)
+                    {
+                        result = await adultEmpireProvider.SearchWithQuery(site.siteNum, parsedQuery, cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        result = await provider.Search(site.siteNum, parsedQuery.CleanTitle, parsedQuery.SearchDate, cancellationToken).ConfigureAwait(false);
+                        result = RankFallbackResults(result, parsedQuery, this.Name);
+                    }
+
+                    Logger.Info($"Provider '{provider}' returned {result?.Count ?? 0} ranked search results.");
                 }
                 catch (Exception e)
                 {
@@ -100,8 +90,8 @@ namespace AdultDVDEmpire.Providers
                         {
                             Request = searchInfo.Name,
                             SiteNum = site.siteNum,
-                            SearchTitle = searchTitle,
-                            SearchDate = searchDateObj,
+                            SearchTitle = parsedQuery.CleanTitle,
+                            SearchDate = parsedQuery.SearchDate,
                             ProviderName = provider.ToString(),
                             Exception = e,
                         }, cancellationToken).ConfigureAwait(false);
@@ -109,32 +99,27 @@ namespace AdultDVDEmpire.Providers
 
                 if (result.Any())
                 {
+                    var prefix = $"{site.siteNum[0]}#{site.siteNum[1]}#";
                     foreach (var scene in result)
                     {
-                        scene.ProviderIds[this.Name] = $"{site.siteNum[0]}#{site.siteNum[1]}#" + scene.ProviderIds[this.Name];
-                        scene.Name = scene.Name.Trim();
-                        if (scene.PremiereDate.HasValue)
+                        if (scene.ProviderIds.TryGetValue(this.Name, out var existingId)
+                            && !existingId.StartsWith(prefix, StringComparison.Ordinal))
+                        {
+                            scene.ProviderIds[this.Name] = prefix + existingId;
+                        }
+
+                        scene.Name = WebUtility.HtmlDecode(scene.Name ?? string.Empty).Trim();
+                        if (!scene.ProductionYear.HasValue && scene.PremiereDate.HasValue)
                         {
                             scene.ProductionYear = scene.PremiereDate.Value.Year;
                         }
 
-                        Logger.Info($"Found scene: '{scene.Name}' (ID: {scene.ProviderIds[this.Name]}, Date: {scene.PremiereDate?.ToString("yyyy-MM-dd")})");
-                    }
-
-                    if (!string.IsNullOrEmpty(searchDate) && result.All(o => o.PremiereDate.HasValue) && result.Any(o => o.PremiereDate.Value != searchDateObj))
-                    {
-                        result = result.OrderBy(o => Math.Abs((searchDateObj - o.PremiereDate).Value.TotalDays)).ToList();
-                    }
-                    else
-                    {
-                        result = result.OrderByDescending(o =>
-                            (100 - LevenshteinDistance.Calculate(searchTitle, Helper.GetClearTitle(o.Name), StringComparison.OrdinalIgnoreCase))
-                            + (o.IndexNumber.HasValue ? o.IndexNumber.Value / 2 : 0)).ToList();
+                        Logger.Info($"Suggested movie: '{scene.Name}' (Year: {scene.ProductionYear?.ToString(CultureInfo.InvariantCulture) ?? "none"}, ID: {scene.ProviderIds[this.Name]}, Date: {scene.PremiereDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)})");
                     }
                 }
             }
 
-            Logger.Info($"Returning {result?.Count() ?? 0} search results for '{searchInfo.Name}' (ID: {string.Join("#", searchInfo.ProviderIds.Values)})");
+            Logger.Info($"Returning {result?.Count ?? 0} search results for '{searchInfo.Name}'");
             return result;
         }
 
@@ -303,6 +288,48 @@ namespace AdultDVDEmpire.Providers
 #endif
         {
             return Helper.GetImageResponse(url, cancellationToken);
+        }
+
+        private static List<RemoteSearchResult> RankFallbackResults(List<RemoteSearchResult> rawResults, MovieSearchMatcher.ParsedMovieQuery query, string providerName)
+        {
+            if (rawResults == null || rawResults.Count <= 1)
+            {
+                return rawResults ?? new List<RemoteSearchResult>();
+            }
+
+            var map = new Dictionary<MovieSearchMatcher.MovieSearchCandidate, RemoteSearchResult>();
+            var candidates = new List<MovieSearchMatcher.MovieSearchCandidate>(rawResults.Count);
+            for (var i = 0; i < rawResults.Count; i++)
+            {
+                var item = rawResults[i];
+                item.ProviderIds.TryGetValue(providerName, out var sceneId);
+
+                DateTime? premiereDate = null;
+                if (item.PremiereDate.HasValue)
+                {
+#if __EMBY__
+                    premiereDate = item.PremiereDate.Value.DateTime;
+#else
+                    premiereDate = item.PremiereDate.Value;
+#endif
+                }
+
+                var candidate = new MovieSearchMatcher.MovieSearchCandidate
+                {
+                    SceneId = sceneId ?? i.ToString(CultureInfo.InvariantCulture),
+                    RawPath = "/" + (sceneId ?? i.ToString(CultureInfo.InvariantCulture)),
+                    Title = WebUtility.HtmlDecode(item.Name ?? string.Empty).Trim(),
+                    PremiereDate = premiereDate,
+                    ProductionYear = item.ProductionYear ?? premiereDate?.Year,
+                    SiteRank = i,
+                };
+
+                candidates.Add(candidate);
+                map[candidate] = item;
+            }
+
+            var ranked = MovieSearchMatcher.RankCandidates(candidates, query);
+            return ranked.Where(c => map.ContainsKey(c)).Select(c => map[c]).ToList();
         }
     }
 }
