@@ -1,18 +1,26 @@
 [
     {
         "category": "Metadata",
-        "guid": "8f97371f-8617-463c-9859-a33072182494",
+        "guid": "dc40637f-6ebd-4a34-b8a1-8799629120cf",
         "name": "AdultDVDEmpire",
         "description": "This metadata provider helps fill Jellyfin/Emby with information for your adult videos by pulling from the original site.",
         "owner": "VibeCoded",
         "overview": "Manage Your Adult Videos in Jellyfin/Emby",
-        "manifestUrl": "https://github.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/blob/main/manifest.json",
+        "manifestUrl": "https://raw.githubusercontent.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/main/manifest.json",
         "versions": [
+            {
+                "checksum": "22f2278c058b1c310c496c8abe148cbe",
+                "changelog": "Updated dependencies, enhanced stability, and Jellyfin 12 support",
+                "targetAbi": "12",
+                "sourceUrl": "https://github.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/releases/download/v1.1.2/Jellyfin.Plugin.AdultDVDEmpire.zip",
+                "timestamp": "2026-12-12 00:00:00",
+                "version": "1.1.2"
+            },
             {
                 "checksum": "e0c4290082855002f02b957024a90200",
                 "changelog": "Improved search result title formatting and higher resolution poster selection",
                 "targetAbi": "12",
-                "sourceUrl": "https://github.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/archive/refs/tags/Jellyfin.Plugin.AdultDVDEmpire.zip",
+                "sourceUrl": "https://github.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/releases/download/v1.0.2/Jellyfin.Plugin.AdultDVDEmpire.zip",
                 "timestamp": "2026-10-31 00:00:00",
                 "version": "1.0.2"
             },
@@ -20,7 +28,7 @@
                 "checksum": "e0c4290082855002f02b957024a90200",
                 "changelog": "Added Latest Jellyfin Support (12)",
                 "targetAbi": "12",
-                "sourceUrl": "https://github.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/archive/refs/tags/Jellyfin.Plugin.AdultDVDEmpire.zip",
+                "sourceUrl": "https://github.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/releases/download/v1.0.1/Jellyfin.Plugin.AdultDVDEmpire.zip",
                 "timestamp": "2022-06-21 21:24:12",
                 "version": "1.0.1"
             }

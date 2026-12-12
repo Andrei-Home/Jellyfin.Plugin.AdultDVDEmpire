@@ -2,13 +2,15 @@ name: "CodeQL"
 
 on:
   push:
-    branches: [master]
+    branches: [main, master]
     paths:
       - "Jellyfin.Plugin.AdultDVDEmpire/**"
+      - "data/**"
   pull_request:
-    branches: [master]
+    branches: [main, master]
     paths:
       - "Jellyfin.Plugin.AdultDVDEmpire/**"
+      - "data/**"
 
 jobs:
   analyze:
@@ -23,8 +25,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Setup .NET Core
+      - name: Setup .NET
         uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
