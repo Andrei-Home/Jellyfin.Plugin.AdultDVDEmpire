@@ -9,6 +9,14 @@
         "manifestUrl": "https://raw.githubusercontent.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/main/manifest.json",
         "versions": [
             {
+                "checksum": "ebb333d9f17745498b6de5dd4f9e7d70",
+                "changelog": "Improved dependency compatibility for Jellyfin and Emby builds",
+                "targetAbi": "12",
+                "sourceUrl": "https://github.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/releases/download/1.2.1/Jellyfin.Plugin.AdultDVDEmpire.zip",
+                "timestamp": "2026-12-16 00:00:00",
+                "version": "1.2.1"
+            },
+            {
                 "checksum": "22f2278c058b1c310c496c8abe148cbe",
                 "changelog": "Updated dependencies, enhanced stability, and Jellyfin 12 support",
                 "targetAbi": "12",
