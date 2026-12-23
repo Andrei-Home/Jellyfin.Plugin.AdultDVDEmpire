@@ -22,6 +22,7 @@ This repository contains AdultDVDEmpire, a metadata provider plugin for Jellyfin
   - `ExternalIds/`: external IDs for scenes and performers
   - `Extensions/`: shared C# extensions
 - `data/`: bundled JSON metadata for actors, genres, and sites
+  - `tests/AdultDVDEmpire.Tests/`: offline parser, matching, diagnostics, and manifest tests
 - `patch_people.py`: maintenance script used when patching people metadata initialization across scrapers
 
 ## Build and target framework rules
@@ -41,6 +42,16 @@ dotnet build -c Release
 dotnet build -c Debug.Emby
 dotnet build -c Release.Emby
 ```
+
+The offline test project is `tests/AdultDVDEmpire.Tests/AdultDVDEmpire.Tests.csproj`. Run it with `dotnet test`; on machines that have only a newer .NET runtime installed, `DOTNET_ROLL_FORWARD=Major` may be needed for its `net10.0` test host.
+
+### Release metadata
+
+- Keep the assembly, file, and informational versions in `AdultDVDEmpire.csproj` aligned with the release.
+- Keep `manifest.json` versions, source URLs, checksums, and changelogs aligned with published assets.
+- Jellyfin parses `targetAbi` as a `System.Version`; use a full valid version such as `10.11.0.0`, never a major-only value such as `12`. The current minimum is Jellyfin 10.11.
+- Copy the Jellyfin checksum from the actual release archive or its CI-generated `.md5` asset; do not assume a locally repackaged ZIP has the same checksum.
+- Build both `Release` and `Release.Emby` before publishing. The release workflow publishes when a version tag is pushed; do not push tags or publish unless explicitly requested.
 
 ## Coding guidelines
 
