@@ -9,6 +9,14 @@
         "manifestUrl": "https://raw.githubusercontent.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/main/manifest.json",
         "versions": [
             {
+                "checksum": "2eb7285b633c0d16765b9acc508507b5",
+                "changelog": "Fixed bundled database loading and added offline abbreviation coverage",
+                "targetAbi": "10.11.0.0",
+                "sourceUrl": "https://github.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/releases/download/1.2.3/Jellyfin.Plugin.AdultDVDEmpire.zip",
+                "timestamp": "2026-12-23 09:51:43",
+                "version": "1.2.3"
+            },
+            {
                 "checksum": "413be9201f6d9cde45a933224df0cd2c",
                 "changelog": "Added parser tests, match confidence and alternatives, search diagnostics, and safe library identification tasks",
                 "targetAbi": "10.11.0.0",
