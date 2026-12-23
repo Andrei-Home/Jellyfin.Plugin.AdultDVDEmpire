@@ -107,7 +107,7 @@ md5sum Emby.Plugins.AdultDVDEmpire.zip
 When publishing a new release, add an entry under `versions` in `manifest.json`:
 - `version`: The plugin version (e.g. `1.1.2`).
 - `changelog`: Brief summary of changes.
-- `targetAbi`: Target Jellyfin ABI version (e.g. `12`).
+- `targetAbi`: Minimum compatible Jellyfin server version in `System.Version` format (e.g. `10.11.0.0`).
 - `sourceUrl`: Direct download URL for `Jellyfin.Plugin.AdultDVDEmpire.zip` on the GitHub Release:
   `https://github.com/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/releases/download/v<version>/Jellyfin.Plugin.AdultDVDEmpire.zip`
 - `checksum`: The MD5 hash of `Jellyfin.Plugin.AdultDVDEmpire.zip`.
