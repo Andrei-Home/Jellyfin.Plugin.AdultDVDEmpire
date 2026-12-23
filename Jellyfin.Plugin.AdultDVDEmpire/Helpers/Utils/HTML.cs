@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -12,7 +13,7 @@ namespace AdultDVDEmpire.Helpers.Utils
     {
         public static async Task<HtmlNode> ElementFromURL(string url, CancellationToken cancellationToken, IDictionary<string, string> headers = null, IDictionary<string, string> cookies = null)
         {
-            Logger.Info($"Requesting page HTML from URL: {url}");
+            Logger.Info($"Requesting page HTML from {HttpRequestDiagnostics.GetSafeRequestUri(Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri : null)}");
             var html = new HtmlDocument().DocumentNode;
             var http = await HTTP.Request(url, cancellationToken, headers, cookies).ConfigureAwait(false);
             if (http.IsOK)

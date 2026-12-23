@@ -81,6 +81,10 @@ namespace AdultDVDEmpire.Providers
 
                     Logger.Info($"Provider '{provider}' returned {result?.Count ?? 0} ranked search results.");
                 }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
                 catch (Exception e)
                 {
                     Logger.Error($"Search error: \"{e}\"");

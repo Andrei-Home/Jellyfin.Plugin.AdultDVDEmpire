@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Net;
@@ -235,9 +236,28 @@ namespace AdultDVDEmpire.Sites
             return result;
         }
 
+        internal static List<MovieSearchMatcher.MovieSearchCandidate> ParseSearchCandidates(HtmlNode data, int[] siteNum, int rankPenaltyOffset)
+        {
+            var listNodes = data.SelectNodesSafe("//div[contains(concat(' ', normalize-space(@class), ' '), ' list-view-item ')]");
+            if (listNodes != null && listNodes.Count > 0)
+            {
+                return ParseListViewCandidates(listNodes, siteNum, rankPenaltyOffset);
+            }
+
+            var gridNodes = data.SelectNodesSafe("//div[contains(concat(' ', normalize-space(@class), ' '), ' product-card ')]");
+            return ParseGridViewCandidates(gridNodes, siteNum, rankPenaltyOffset);
+        }
+
         internal async Task<List<RemoteSearchResult>> SearchWithQuery(int[] siteNum, MovieSearchMatcher.ParsedMovieQuery query, CancellationToken cancellationToken)
         {
-            var results = new List<RemoteSearchResult>();
+            var matches = await this.SearchWithQueryScored(siteNum, query, cancellationToken).ConfigureAwait(false);
+            return matches.Select(match => match.Result).ToList();
+        }
+
+        internal async Task<List<ScoredSearchResult>> SearchWithQueryScored(int[] siteNum, MovieSearchMatcher.ParsedMovieQuery query, CancellationToken cancellationToken)
+        {
+            var searchStopwatch = Stopwatch.StartNew();
+            var results = new List<ScoredSearchResult>();
             if (siteNum == null || query == null)
             {
                 return results;
@@ -249,7 +269,8 @@ namespace AdultDVDEmpire.Sites
                 var directResults = await TryLookupDirectPath(this, siteNum, query.DirectScenePath, query.SearchDate, cancellationToken).ConfigureAwait(false);
                 if (directResults.Count > 0)
                 {
-                    return directResults;
+                    AddDirectMatchSummary(directResults, "direct URL");
+                    return directResults.Select(result => new ScoredSearchResult(result, 1000d, MovieSearchMatcher.MatchConfidence.Exact)).ToList();
                 }
             }
 
@@ -258,7 +279,8 @@ namespace AdultDVDEmpire.Sites
                 var directResults = await TryLookupDirectPath(this, siteNum, $"/{query.ExplicitSceneId}", query.SearchDate, cancellationToken).ConfigureAwait(false);
                 if (directResults.Count > 0)
                 {
-                    return directResults;
+                    AddDirectMatchSummary(directResults, "scene ID");
+                    return directResults.Select(result => new ScoredSearchResult(result, 1000d, MovieSearchMatcher.MatchConfidence.Exact)).ToList();
                 }
             }
 
@@ -270,12 +292,14 @@ namespace AdultDVDEmpire.Sites
             }
 
             var collectedCandidates = new List<MovieSearchMatcher.MovieSearchCandidate>();
+            var requestCount = 0;
             for (var qIndex = 0; qIndex < searchQueries.Count && qIndex < 3; qIndex++)
             {
                 var queryText = searchQueries[qIndex];
                 var url = BuildListSearchUrl(siteNum, queryText);
-                Logger.Info($"AdultDVDEmpire search query [{qIndex + 1}/{Math.Min(searchQueries.Count, 3)}]: '{queryText}' -> {url}");
+                Logger.Info($"AdultDVDEmpire search query [{qIndex + 1}/{Math.Min(searchQueries.Count, 3)}] (text length: {queryText.Length}).");
 
+                requestCount++;
                 var data = await GetPageData(url, siteNum, cancellationToken).ConfigureAwait(false);
                 if (data != null && data.HasChildNodes)
                 {
@@ -295,8 +319,12 @@ namespace AdultDVDEmpire.Sites
             }
 
             var rankedCandidates = MovieSearchMatcher.RankCandidates(collectedCandidates, query);
-            foreach (var candidate in rankedCandidates)
+            var ambiguousTopMatch = rankedCandidates.Count > 1
+                && rankedCandidates[0].Score >= 80d
+                && rankedCandidates[0].Score - rankedCandidates[1].Score < 12d;
+            for (var index = 0; index < rankedCandidates.Count; index++)
             {
+                var candidate = rankedCandidates[index];
                 var res = new RemoteSearchResult
                 {
                     ProviderIds = { { Plugin.Instance.Name, candidate.SceneId } },
@@ -307,15 +335,28 @@ namespace AdultDVDEmpire.Sites
                 };
 
                 var overview = candidate.BuildOverviewSummary();
-                if (!string.IsNullOrWhiteSpace(overview))
-                {
-                    res.Overview = overview;
-                }
+                var matchSummary = MovieSearchMatcher.BuildMatchSummary(candidate, query, index + 1, ambiguousTopMatch);
+                res.Overview = string.IsNullOrWhiteSpace(overview) ? matchSummary : $"{matchSummary} | {overview}";
 
-                results.Add(res);
+                results.Add(new ScoredSearchResult(
+                    res,
+                    candidate.Score,
+                    MovieSearchMatcher.GetConfidence(candidate.Score),
+                    MovieSearchMatcher.HasExactTitleMatch(candidate, query)));
             }
 
+            searchStopwatch.Stop();
+            Logger.Info($"AdultDVDEmpire search diagnostics: {requestCount} request(s), {collectedCandidates.Count} candidate(s), {results.Count} result(s), {searchStopwatch.ElapsedMilliseconds} ms.");
             return results;
+        }
+
+        private static void AddDirectMatchSummary(IEnumerable<RemoteSearchResult> results, string matchType)
+        {
+            foreach (var result in results)
+            {
+                var summary = $"Match: Exact ({matchType})";
+                result.Overview = string.IsNullOrWhiteSpace(result.Overview) ? summary : $"{summary} | {result.Overview}";
+            }
         }
 
         private static async Task<List<RemoteSearchResult>> TryLookupDirectPath(
@@ -333,6 +374,10 @@ namespace AdultDVDEmpire.Sites
 
                 var encodedSceneId = new[] { Helper.Encode(fullUri.AbsolutePath) };
                 return await Helper.GetSearchResultsFromUpdate(provider, siteNum, encodedSceneId, searchDate, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
@@ -352,18 +397,6 @@ namespace AdultDVDEmpire.Sites
             }
 
             return baseUrl;
-        }
-
-        private static List<MovieSearchMatcher.MovieSearchCandidate> ParseSearchCandidates(HtmlNode data, int[] siteNum, int rankPenaltyOffset)
-        {
-            var listNodes = data.SelectNodesSafe("//div[contains(concat(' ', normalize-space(@class), ' '), ' list-view-item ')]");
-            if (listNodes != null && listNodes.Count > 0)
-            {
-                return ParseListViewCandidates(listNodes, siteNum, rankPenaltyOffset);
-            }
-
-            var gridNodes = data.SelectNodesSafe("//div[contains(concat(' ', normalize-space(@class), ' '), ' product-card ')]");
-            return ParseGridViewCandidates(gridNodes, siteNum, rankPenaltyOffset);
         }
 
         private static List<MovieSearchMatcher.MovieSearchCandidate> ParseListViewCandidates(HtmlNodeCollection listNodes, int[] siteNum, int rankPenaltyOffset)

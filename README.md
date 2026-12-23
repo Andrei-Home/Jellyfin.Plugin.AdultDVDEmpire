@@ -26,6 +26,9 @@ AdultDVDEmpire is a metadata provider that helps fill Jellyfin/Emby with informa
   - Genres / Categories / Tags
   - PornStars
   - Movie Poster(s) / Background Art
+- Ranked search alternatives with heuristic match confidence and matching signals
+- Manual connection diagnostics with HTTP status and elapsed time
+- Dry-run identification for library movies missing Adult Empire IDs, with a separate high-confidence apply task
 
 ## Building from Source
 

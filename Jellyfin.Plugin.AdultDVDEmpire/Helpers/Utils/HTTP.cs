@@ -106,7 +106,7 @@ namespace AdultDVDEmpire.Helpers.Utils
 
             var request = new HttpRequestMessage(method, new Uri(url));
 
-            Logger.Info(string.Format(CultureInfo.InvariantCulture, "Requesting {1} \"{0}\"", request.RequestUri.AbsoluteUri, method.Method));
+            Logger.Info(string.Format(CultureInfo.InvariantCulture, "Requesting {1} \"{0}\"", HttpRequestDiagnostics.GetSafeRequestUri(request.RequestUri), method.Method));
 
             request.Headers.TryAddWithoutValidation("User-Agent", GetUserAgent());
 
@@ -136,26 +136,40 @@ namespace AdultDVDEmpire.Helpers.Utils
                 CacheHandler.InvalidateCache(request.RequestUri);
             }
 
-            HttpResponseMessage response = null;
-            try
+            var outcome = await HttpRequestDiagnostics.SendAsync(
+                request,
+                (message, token) => Http.SendAsync(message, token),
+                cancellationToken).ConfigureAwait(false);
+            result.DurationMilliseconds = outcome.DurationMilliseconds;
+            result.Failure = outcome.Failure;
+
+            var response = outcome.Response;
+            if (outcome.Exception != null)
             {
-                response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception e)
-            {
-                Logger.Error($"Request error: {e.Message}");
+                Logger.Error($"Request failure ({outcome.Failure}) for {HttpRequestDiagnostics.GetSafeRequestUri(request.RequestUri)} after {outcome.DurationMilliseconds} ms: {outcome.Exception.Message}");
 
                 await Analytics.Send(
                     new AnalyticsExeption
                     {
-                        Request = url,
-                        Exception = e,
+                        Request = HttpRequestDiagnostics.GetSafeRequestUri(request.RequestUri),
+                        Exception = outcome.Exception,
                     }, cancellationToken).ConfigureAwait(false);
             }
 
             if (response != null)
             {
                 result.IsOK = response.IsSuccessStatusCode;
+                result.StatusCode = (int)response.StatusCode;
+                if (!response.IsSuccessStatusCode)
+                {
+                    result.Failure = $"HTTP {(int)response.StatusCode}";
+                    Logger.Warning($"Request to {HttpRequestDiagnostics.GetSafeRequestUri(request.RequestUri)} returned HTTP {(int)response.StatusCode} after {outcome.DurationMilliseconds} ms.");
+                }
+                else
+                {
+                    Logger.Debug($"Request to {HttpRequestDiagnostics.GetSafeRequestUri(request.RequestUri)} returned HTTP {(int)response.StatusCode} after {outcome.DurationMilliseconds} ms.");
+                }
+
 #if __EMBY__
                 result.Content = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                 result.ContentStream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
@@ -186,6 +200,12 @@ namespace AdultDVDEmpire.Helpers.Utils
             public Stream ContentStream { get; set; }
 
             public bool IsOK { get; set; }
+
+            public int? StatusCode { get; set; }
+
+            public long DurationMilliseconds { get; set; }
+
+            public string Failure { get; set; }
 
             public IEnumerable<Cookie> Cookies { get; set; }
 

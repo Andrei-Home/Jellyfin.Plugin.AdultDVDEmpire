@@ -107,6 +107,14 @@ namespace AdultDVDEmpire.Helpers.Utils
             { "xii", "12" },
         };
 
+        public enum MatchConfidence
+        {
+            Low = 0,
+            Medium = 1,
+            High = 2,
+            Exact = 3,
+        }
+
         public static ParsedMovieQuery ParseQuery(MovieInfo searchInfo, string providerName, string defaultSiteName)
         {
             var parsed = new ParsedMovieQuery();
@@ -483,6 +491,94 @@ namespace AdultDVDEmpire.Helpers.Utils
             var formatBonus = candidate.FormatPriority * 0.25;
 
             return bestTitleScore + studioBonus + performerBonus + dateYearScore + siteRelevanceBonus + formatBonus;
+        }
+
+        public static MatchConfidence GetConfidence(double score)
+        {
+            if (score >= 900d)
+            {
+                return MatchConfidence.Exact;
+            }
+
+            if (score >= 115d)
+            {
+                return MatchConfidence.High;
+            }
+
+            return score >= 80d ? MatchConfidence.Medium : MatchConfidence.Low;
+        }
+
+        public static bool HasExactTitleMatch(MovieSearchCandidate candidate, ParsedMovieQuery query)
+        {
+            if (candidate == null || query == null || string.IsNullOrWhiteSpace(query.CleanTitle))
+            {
+                return false;
+            }
+
+            var queryNorm = NormalizeForComparison(query.CleanTitle);
+            return BuildCandidateTitleVariants(candidate)
+                .Any(variant => string.Equals(queryNorm, variant.norm, StringComparison.Ordinal));
+        }
+
+        public static string BuildMatchSummary(MovieSearchCandidate candidate, ParsedMovieQuery query, int rank, bool ambiguousTopMatch)
+        {
+            var reasons = new List<string>();
+            var queryPath = NormalizePathKey(query.DirectScenePath);
+            if (!string.IsNullOrEmpty(queryPath)
+                && string.Equals(queryPath, NormalizePathKey(candidate.RawPath), StringComparison.OrdinalIgnoreCase))
+            {
+                reasons.Add("direct URL");
+            }
+            else if (!string.IsNullOrEmpty(query.ExplicitSceneId)
+                && PathContainsSceneId(candidate.RawPath, query.ExplicitSceneId))
+            {
+                reasons.Add("scene ID");
+            }
+
+            var queryNorm = NormalizeForComparison(query.CleanTitle);
+            if (!string.IsNullOrEmpty(queryNorm))
+            {
+                var queryTokens = Tokenize(queryNorm);
+                var titleMatch = HasExactTitleMatch(candidate, query);
+                if (titleMatch)
+                {
+                    reasons.Add("exact title");
+                }
+                else if (BuildCandidateTitleVariants(candidate)
+                    .Any(variant => ComputeTitlePairScore(queryNorm, queryTokens, variant.norm, variant.tokens) >= 70d))
+                {
+                    reasons.Add("title similarity");
+                }
+
+                if (!string.IsNullOrWhiteSpace(candidate.Studio)
+                    && ContainsAllTokens(queryTokens, Tokenize(NormalizeForComparison(candidate.Studio))))
+                {
+                    reasons.Add("studio");
+                }
+
+                if (candidate.Performers.Any(performer =>
+                    Tokenize(NormalizeForComparison(performer)) is var performerTokens
+                    && performerTokens.Count >= 2
+                    && ContainsAllTokens(queryTokens, performerTokens)))
+                {
+                    reasons.Add("performer");
+                }
+            }
+
+            if (query.SearchDate.HasValue
+                && candidate.PremiereDate.HasValue
+                && query.SearchDate.Value.Date == candidate.PremiereDate.Value.Date)
+            {
+                reasons.Add("release date");
+            }
+
+            if (ambiguousTopMatch && rank == 1)
+            {
+                reasons.Add("close alternative exists");
+            }
+
+            var reasonSummary = reasons.Count > 0 ? $" ({string.Join(", ", reasons)})" : string.Empty;
+            return $"Match {rank}: {GetConfidence(candidate.Score)}{reasonSummary}";
         }
 
         public static string NormalizeForComparison(string text)
