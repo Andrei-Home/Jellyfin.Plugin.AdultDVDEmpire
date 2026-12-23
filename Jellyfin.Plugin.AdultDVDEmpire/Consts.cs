@@ -5,8 +5,6 @@ namespace AdultDVDEmpire
 {
     public static class Consts
     {
-        public const string DatabaseUpdateURL = "https://api.github.com/repos/Andrei-Home/Jellyfin.Plugin.AdultDVDEmpire/contents/data";
-
 #if __EMBY__
         public const string PluginInstance = "Emby.Plugins.AdultDVDEmpire";
 #else

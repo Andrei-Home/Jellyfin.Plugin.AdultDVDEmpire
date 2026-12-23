@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
 using Newtonsoft.Json;
 
 namespace AdultDVDEmpire.Helpers.Utils
@@ -14,38 +12,34 @@ namespace AdultDVDEmpire.Helpers.Utils
         {
             Sites = new Dictionary<int, Dictionary<int, string[]>>(),
             SiteIDList = new Dictionary<int, string>(),
-            Abbrieviations = new Dictionary<string, string>(),
         };
 
         public static ActorsStructure Actors { get; set; }
 
         public static GenresStructure Genres { get; set; }
 
-        private static string DatabasePath => Path.Combine(Plugin.Instance?.DataFolderPath ?? string.Empty, "data");
-
-        public static async Task<bool> Download(string url, string fileName, CancellationToken cancellationToken)
-        {
-            if (!Directory.Exists(DatabasePath))
-            {
-                Logger.Info($"Creating database directory \"{DatabasePath}\"");
-                Directory.CreateDirectory(DatabasePath);
-            }
-
-            var encoding = new UTF8Encoding(false);
-            var http = await HTTP.Request(url, cancellationToken).ConfigureAwait(false);
-            if (http.IsOK)
-            {
-                Logger.Info($"Database file \"{fileName}\" downloaded successfully");
-                File.WriteAllText(Path.Combine(DatabasePath, fileName), http.Content, encoding);
-
-                return true;
-            }
-
-            return false;
-        }
-
         public static void LoadAll()
         {
+            if (SiteList.Abbrieviations == null)
+            {
+                var filePath = ResolveDatabaseFilePath("SiteList.json");
+                if (!string.IsNullOrEmpty(filePath))
+                {
+                    try
+                    {
+                        var abbreviationData = JsonConvert.DeserializeObject<AbbreviationsStructure>(
+                            File.ReadAllText(filePath, new UTF8Encoding(false)));
+                        var loadedSiteList = SiteList;
+                        loadedSiteList.Abbrieviations = abbreviationData.Abbrieviations;
+                        SiteList = loadedSiteList;
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Error($"Failed to load database file 'SiteList.json' from '{filePath}': {ex.Message}");
+                    }
+                }
+            }
+
             if (Actors.ActorsReplace == null)
             {
                 Load("Actors.json");
@@ -57,63 +51,53 @@ namespace AdultDVDEmpire.Helpers.Utils
             }
         }
 
-        public static bool IsExist(string fileName)
+        private static string ResolveDatabaseFilePath(string fileName)
         {
             var assemblyDir = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
             if (!string.IsNullOrEmpty(assemblyDir))
             {
-                if (File.Exists(Path.Combine(assemblyDir, "data", fileName)) || File.Exists(Path.Combine(assemblyDir, fileName)))
+                var assemblyDataPath = Path.Combine(assemblyDir, "data", fileName);
+                if (File.Exists(assemblyDataPath))
                 {
-                    return true;
+                    return assemblyDataPath;
+                }
+
+                var assemblyFilePath = Path.Combine(assemblyDir, fileName);
+                if (File.Exists(assemblyFilePath))
+                {
+                    return assemblyFilePath;
                 }
             }
 
-            return File.Exists(Path.Combine("data", fileName)) || File.Exists(fileName);
+            var appBasePath = Path.Combine(AppContext.BaseDirectory, "data", fileName);
+            if (File.Exists(appBasePath))
+            {
+                return appBasePath;
+            }
+
+            var workingDataPath = Path.Combine("data", fileName);
+            if (File.Exists(workingDataPath))
+            {
+                return workingDataPath;
+            }
+
+            if (File.Exists(fileName))
+            {
+                return fileName;
+            }
+
+            return null;
         }
 
         private static void Load(string fileName)
         {
-            if (fileName == "SiteList.json")
-            {
-                return;
-            }
-
             var encoding = new UTF8Encoding(false);
             var serializer = new JsonSerializerSettings()
             {
                 TypeNameHandling = TypeNameHandling.None,
             };
 
-            string filePath = null;
-            var assemblyDir = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
-            if (!string.IsNullOrEmpty(assemblyDir))
-            {
-                var altPath = Path.Combine(assemblyDir, "data", fileName);
-                if (File.Exists(altPath))
-                {
-                    filePath = altPath;
-                }
-                else
-                {
-                    altPath = Path.Combine(assemblyDir, fileName);
-                    if (File.Exists(altPath))
-                    {
-                        filePath = altPath;
-                    }
-                }
-            }
-
-            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
-            {
-                if (File.Exists(Path.Combine("data", fileName)))
-                {
-                    filePath = Path.Combine("data", fileName);
-                }
-                else if (File.Exists(fileName))
-                {
-                    filePath = fileName;
-                }
-            }
+            var filePath = ResolveDatabaseFilePath(fileName);
 
             if (File.Exists(filePath))
             {
@@ -123,8 +107,11 @@ namespace AdultDVDEmpire.Helpers.Utils
                     switch (fileName)
                     {
                         case "SiteList.json":
-                            SiteList = JsonConvert.DeserializeObject<SiteListStructure>(data, serializer);
-                            Logger.Info($"Loaded {SiteList.Sites?.Count ?? 0} site groups from '{fileName}'.");
+                            var abbreviationData = JsonConvert.DeserializeObject<AbbreviationsStructure>(data, serializer);
+                            var loadedSiteList = SiteList;
+                            loadedSiteList.Abbrieviations = abbreviationData.Abbrieviations;
+                            SiteList = loadedSiteList;
+                            Logger.Info($"Loaded {loadedSiteList.Abbrieviations?.Count ?? 0} site abbreviations from '{fileName}'.");
                             break;
 
                         case "Actors.json":
@@ -162,6 +149,11 @@ namespace AdultDVDEmpire.Helpers.Utils
             public Dictionary<int, string[]> ActorsStudioIndexes { get; set; }
 
             public Dictionary<int, Dictionary<string, string[]>> ActorsReplaceStudios { get; set; }
+        }
+
+        public struct AbbreviationsStructure
+        {
+            public Dictionary<string, string> Abbrieviations { get; set; }
         }
 
         public struct GenresStructure

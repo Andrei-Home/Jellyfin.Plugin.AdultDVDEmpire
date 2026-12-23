@@ -34,6 +34,23 @@ namespace AdultDVDEmpire.Tests
         }
 
         [Fact]
+        public void ParseQueryExpandsBundledSiteAbbreviation()
+        {
+            Database.LoadAll();
+
+            Assert.NotNull(Database.SiteList.Abbrieviations);
+            Assert.Contains(Database.SiteList.Abbrieviations, abbreviation =>
+                abbreviation.Key == "^rkp" && abbreviation.Value == "RKPrime");
+
+            var query = MovieSearchMatcher.ParseQuery(
+                new MovieInfo { Name = "rkp Stellar Night" },
+                "AdultDVDEmpire",
+                "AdultDVDEmpire");
+
+            Assert.Equal("RKPrime Stellar Night", query.CleanTitle);
+        }
+
+        [Fact]
         public void RankCandidatesPlacesExactTitleAboveUnrelatedCandidate()
         {
             var query = MovieSearchMatcher.ParseQuery(

@@ -131,11 +131,6 @@ namespace AdultDVDEmpire.Helpers.Utils
                 }
             }
 
-            if (CacheHandler != null && request.RequestUri.AbsoluteUri == Consts.DatabaseUpdateURL)
-            {
-                CacheHandler.InvalidateCache(request.RequestUri);
-            }
-
             var outcome = await HttpRequestDiagnostics.SendAsync(
                 request,
                 (message, token) => Http.SendAsync(message, token),

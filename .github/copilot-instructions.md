@@ -21,7 +21,7 @@ This repository contains AdultDVDEmpire, a metadata provider plugin for Jellyfin
   - `ScheduledTasks/`: database cleanup/update tasks
   - `ExternalIds/`: external IDs for scenes and performers
   - `Extensions/`: shared C# extensions
-- `data/`: bundled JSON metadata for actors, genres, and sites
+- `data/`: bundled JSON metadata for actors, genres, and site abbreviations
   - `tests/AdultDVDEmpire.Tests/`: offline parser, matching, diagnostics, and manifest tests
 - `patch_people.py`: maintenance script used when patching people metadata initialization across scrapers
 
